@@ -1,0 +1,79 @@
+base_model: voidful/earica-omni-27b
+base_model_config: voidful/earica-omni-27b
+model_type: Gemma3OmniForConditionalGeneration
+trust_remote_code: true
+
+plugins:
+  - axolotl.integrations.liger.LigerPlugin
+liger_rope: true
+liger_rms_norm: true
+liger_glu_activation: true
+liger_fused_linear_cross_entropy: true
+
+skip_prepare_dataset: false
+remove_unused_columns: true
+
+# gemma3 doesn't seem to play nice with ddp
+ddp_find_unused_parameters: true
+
+chat_template: gemma3
+datasets:
+  - path: cgato/SlimOrcaDedupCleaned
+    type: chat_template
+    field_messages: conversations
+    message_property_mappings:
+      role: from
+      content: value
+
+dataset_prepared_path: last_run_prepared
+val_set_size: 0.01
+output_dir: ./outputs/out
+
+sequence_len: 15360
+sample_packing: true
+eval_sample_packing: false
+pad_to_sequence_len: false
+
+hub_model_id: voidful/gemma-3-omni-test
+
+use_tensorboard: true
+
+gradient_accumulation_steps: 1
+micro_batch_size: 1
+num_epochs: 10
+optimizer: adamw_torch_fused
+lr_scheduler: cosine
+learning_rate: 2e-5
+max_grad_norm: 1.0
+
+bf16: true
+tf32: false
+
+logging_steps: 1
+flash_attention: true
+xformers_attention: false
+sdp_attention: false
+
+warmup_ratio: 0.01
+saves_per_epoch:
+save_steps: 1000
+weight_decay: 0
+
+fsdp:
+  - full_shard
+  - auto_wrap
+fsdp_config:
+  fsdp_limit_all_gathers: true
+  fsdp_sync_module_states: true
+  fsdp_offload_params: true
+  fsdp_use_orig_params: false
+  fsdp_cpu_ram_efficient_loading: true
+  fsdp_activation_checkpointing: true
+  fsdp_transformer_layer_cls_to_wrap: Gemma3DecoderLayer,SiglipEncoderLayer
+  fsdp_state_dict_type: FULL_STATE_DICT
+  fsdp_auto_wrap_policy: TRANSFORMER_BASED_WRAP
+
+special_tokens:
+  pad_token: "<pad>"
+
+seed: 42

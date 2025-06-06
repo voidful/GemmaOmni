@@ -1,0 +1,46 @@
+{
+  "auto_map": {
+      "AutoProcessor": "processing_gemma3_omni.Gemma3OmniProcessor",
+      "AutoFeatureExtractor": "processing_gemma3_omni.Gemma3AudioFeatureExtractor"
+  },
+  "do_convert_rgb": null,
+  "do_normalize": true,
+  "do_pan_and_scan": null,
+  "do_rescale": true,
+  "do_resize": true,
+  "image_mean": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "image_processor_type": "Gemma3ImageProcessor",
+  "processor_class": "Gemma3Processor",
+  "image_seq_length": 256,
+  "image_std": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "pan_and_scan_max_num_crops": null,
+  "pan_and_scan_min_crop_size": null,
+  "pan_and_scan_min_ratio_to_activate": null,
+  "resample": 2,
+  "rescale_factor": 0.00392156862745098,
+  "size": {
+    "height": 896,
+    "width": 896
+  },
+  "compression_rate": 4,
+  "feat_stride": 4,
+  "feature_extractor_type": "Gemma3AudioFeatureExtractor",
+  "feature_size": 80,
+  "hop_length": 160,
+  "n_fft": 512,
+  "padding_side": "right",
+  "padding_value": 0.0,
+  "processor_class": "Gemma3OmniProcessor",
+  "qformer_rate": 2,
+  "return_attention_mask": true,
+  "sampling_rate": 16000,
+  "win_length": 400
+}
