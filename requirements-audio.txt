@@ -1,0 +1,9 @@
+torch>=2.6,<3
+transformers==4.57.6
+scipy>=1.11
+numpy>=1.26
+soundfile>=0.12
+pillow>=10
+accelerate>=1.0
+backoff>=2.2
+sentencepiece>=0.2

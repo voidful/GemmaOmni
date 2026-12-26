@@ -125,6 +125,8 @@ class Gemma3AudioFeatureExtractor(SequenceFeatureExtractor):
                 audio_data = np.array(audio_data, dtype=np.float32)
             if not isinstance(audio_data, np.ndarray):
                 raise TypeError(f"Waveform data must be a numpy array, got {type(audio_data)}")
+            if audio_data.ndim not in (1, 2) or not audio_data.size or not np.isfinite(audio_data).all():
+                raise ValueError("Expected non-empty finite audio of shape (samples,) or (samples, channels)")
             audio_embeds_np = self._extract_features(audio_data, sample_rate)
             num_mel_frames = audio_embeds_np.shape[0]
             current_audio_frames = num_mel_frames * self.feat_stride
@@ -156,8 +158,6 @@ class Gemma3AudioFeatureExtractor(SequenceFeatureExtractor):
         return BatchFeature(data=data, tensor_type=return_tensors)
 
     def _extract_spectrogram(self, wav: np.ndarray, fs: int) -> np.ndarray:
-        if wav.ndim > 1:
-            wav = np.squeeze(wav)
         if len(wav.shape) == 2:
             wav = wav.mean(axis=1).astype(np.float32)
         wav = wav.astype(np.float32)
@@ -176,7 +176,7 @@ class Gemma3AudioFeatureExtractor(SequenceFeatureExtractor):
         if current_fs == 8000 and self._eightk_method == "resample":
             wav = scipy.signal.resample_poly(wav, self.sampling_rate, 8000)
             current_fs = self.sampling_rate
-        elif current_fs != self.sampling_rate:
+        elif current_fs != self.sampling_rate and not (current_fs == 8000 and self._eightk_method == "fillzero"):
             raise RuntimeError(
                 f"Audio sample rate {current_fs} not supported. Expected {self.sampling_rate} or 8000 for 8k methods.")
         preemphasis_coeff = 0.97
@@ -431,15 +431,14 @@ class Gemma3OmniProcessor(ProcessorMixin):
             audio_features = {}
             audio_token_counts = None
             if audios is not None and self.audio_processor is not None:
-                audio_out = self.audio_processor(audios=audios, return_tensors=None)
-                audio_features = audio_out.data
-                att_mask = audio_features[self.audio_processor.model_input_names[2]]
-                if isinstance(att_mask, torch.Tensor):
-                    frames_for_embed = att_mask.sum(dim=-1).cpu().tolist()
-                else:
-                    frames_for_embed = np.array(att_mask).sum(axis=-1).tolist()
-                audio_token_counts = [self.compute_audio_token_count(mel_frame_count) for mel_frame_count in
-                                      frames_for_embed]
+                if isinstance(audios, tuple):
+                    audios = [audios]
+                if len(audios) != num_samples:
+                    raise ValueError("Provide one audio clip per text prompt.")
+                audio_features = self.audio_processor(audios=audios, return_tensors=return_tensors).data
+                # The mask counts stride-expanded frames. Use the extractor's final
+                # lengths directly to avoid multiplying by the stride twice.
+                audio_token_counts = audio_features["audio_embed_sizes"].tolist()
             if text is None:
                 text = [""] * num_samples
             elif isinstance(text, str):
@@ -453,7 +452,11 @@ class Gemma3OmniProcessor(ProcessorMixin):
                 if has_image:
                     prompt_str = prompt_str.replace(self.boi_token, self.full_image_sequence)
                 if audio_count is not None:
-                    prompt_str = prompt_str.replace(self.boa_token, self.boa_token + (self.audio_token * audio_count))
+                    if not prompt_str:
+                        prompt_str = self.boa_token + self.eoa_token
+                    if prompt_str.count(self.boa_token) != 1 or self.audio_token in prompt_str:
+                        raise ValueError("Use one unexpanded <start_of_audio> marker per prompt.")
+                    prompt_str = prompt_str.replace(self.boa_token, self.boa_token + self.audio_token * audio_count)
                 prompts.append(prompt_str)
             text_features = self.tokenizer(prompts, return_tensors=return_tensors, padding=True, truncation=True,
                                            max_length=DEFAULT_MAX_LENGTH)

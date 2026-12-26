@@ -124,11 +124,17 @@ class Gemma3AudioProjector(PreTrainedModel):
         self.proj = nn.Linear(encoder_config['attention_dim'], config.hidden_size, bias=False)
 
     def forward(self, mel: torch.Tensor, mel_mask: torch.Tensor):
-        mel = mel.squeeze(1)  # (B, T, 80)
-        mel_mask = mel_mask.squeeze(1)  # (B, L)
-
-        if mel_mask.size(1) != mel.size(1):
-            mel_mask = mel_mask[..., : mel.size(1)]
+        if mel.ndim == 4:
+            mel = mel.squeeze(1)
+        if mel_mask is not None and mel_mask.ndim == 3:
+            mel_mask = mel_mask.squeeze(1)
+        if mel_mask is not None and mel_mask.size(1) != mel.size(1):
+            # The extractor repeats each time step by feat_stride. Cropping
+            # the mask makes the padding of shorter clips look like speech.
+            stride, remainder = divmod(mel_mask.size(1), mel.size(1))
+            if remainder or not stride:
+                raise ValueError("Audio mask does not align with the mel frames")
+            mel_mask = mel_mask[:, ::stride]
 
         _, out_mask, hidden_list = self.encoder(mel, mel_mask)
         hidden_sum = self.layer_weighter(hidden_list)
@@ -264,10 +270,16 @@ class Gemma3OmniModel(Gemma3PreTrainedModel):
             image_features = image_features.to(inputs_embeds.device, inputs_embeds.dtype)
             inputs_embeds = inputs_embeds.masked_scatter(special_image_mask, image_features)
 
-        if input_audio_embeds is not None and past_key_values is None:
+        # generate() can supply an empty DynamicCache on the very first
+        # step. Inject speech during prefill, then reuse the cached states.
+        if input_audio_embeds is not None and (
+            past_key_values is None or past_key_values.get_seq_length() == 0
+        ):
             audio_features, audio_feat_mask = self.audio_projector(
                 input_audio_embeds, audio_attention_mask
             )
+            if audio_feat_mask is not None:
+                audio_features = audio_features[audio_feat_mask.squeeze(1).bool()]
             if input_ids is None:
                 special_audio_mask = (
                         inputs_embeds
@@ -294,7 +306,7 @@ class Gemma3OmniModel(Gemma3PreTrainedModel):
                 raise ValueError(
                     f"Number of audio tokens in the text ({audio_tokens_in_text}) "
                     f"≠ number of tokens from audio embeddings "
-                    f"({audio_features.shape[0] * audio_features.shape[1]})."
+                    f"({audio_features.numel() // inputs_embeds.shape[-1]})."
                 )
             audio_features = audio_features.to(inputs_embeds.device, inputs_embeds.dtype)
             audio_features = audio_features.reshape(-1)

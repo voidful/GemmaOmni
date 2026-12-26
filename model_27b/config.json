@@ -5,7 +5,7 @@
   "auto_map": {
       "AutoProcessor": "processing_gemma3_omni.Gemma3OmniProcessor",
       "AutoFeatureExtractor": "processing_gemma3_omni.Gemma3AudioFeatureExtractor",
-      "AutoModel": "modeling_gemma_3_omni.Gemma3OmniForConditionalGeneration",
+      "AutoModel": "modeling_gemma3_omni.Gemma3OmniForConditionalGeneration",
       "AutoModelForCausalLM":  "modeling_gemma3_omni.Gemma3OmniForConditionalGeneration",
       "AutoConfig": "configuration_gemma3_omni.Gemma3OmniConfig"
   },
