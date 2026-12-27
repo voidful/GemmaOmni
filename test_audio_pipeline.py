@@ -1,6 +1,8 @@
 """Small CPU regressions. No external checkpoint or dataset needed."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -39,6 +41,26 @@ def small_model():
 
 
 class PipelineTests(unittest.TestCase):
+    def test_inventory_groups_missing_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError) as caught:
+                inspect_checkpoint(Path(tmp))
+            for name in ("config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json"):
+                self.assertIn(str(Path(tmp) / name), str(caught.exception))
+
+    def test_question_requires_input(self):
+        program = Path(__file__).with_name("test_audio.py")
+        command = [sys.executable, "-S", str(program)]
+        result = subprocess.run([*command, "--question", "What is said?"], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--audio FILE or --demo", result.stderr)
+        self.assertEqual(result.stdout, "")
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.wav"
+            result = subprocess.run([*command, "--audio", str(missing)], text=True, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Audio file not found", result.stderr)
+
     def test_missing_shard_and_pointer(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

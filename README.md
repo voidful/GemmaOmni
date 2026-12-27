@@ -16,9 +16,11 @@ python test_audio.py --check
 A successful inventory can report missing weights. In that case preprocessing
 is still possible. Pass `--checkpoint /path/to/GemmaOmni` to check another
 local directory. Missing shards, empty files and Git LFS pointers are errors.
-The inventory checks filenames and presence, not tensor contents.
+The inventory checks file presence and groups missing filenames in a single error. It does not inspect tensor contents.
 
 ## Try one question offline
+
+Pair `--question` with `--audio FILE` or `--demo`. A question alone exits with code 2 because the file inventory cannot process it.
 
 Tested with Python 3.12, PyTorch 2.10 and Transformers 4.57.6. Install the
 dependencies once in a separate environment.

@@ -15,9 +15,19 @@ def check_file(path):
             raise ValueError(f"Only a Git LFS pointer: {path}. Fetch the real file.")
 
 
+def check_files(folder, names):
+    errors = []
+    for name in names:
+        try:
+            check_file(folder / name)
+        except (ValueError, OSError) as exc:
+            errors.append(str(exc))
+    if errors:
+        raise ValueError("\n".join(errors))
+
+
 def inspect_checkpoint(folder):
-    for name in ("config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json"):
-        check_file(folder / name)
+    check_files(folder, ("config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json"))
     cfg = json.loads((folder / "config.json").read_text(encoding="utf8"))
     if cfg.get("model_type") != "gemma3omni":
         raise ValueError("Expected a GemmaOmni checkpoint (model_type gemma3omni).")
@@ -32,11 +42,12 @@ def inspect_checkpoint(folder):
     mapping = json.loads(index.read_text(encoding="utf8")).get("weight_map")
     if not isinstance(mapping, dict) or not mapping:
         raise ValueError("Empty or missing weight_map in model.safetensors.index.json")
-    for shard in set(mapping.values()):
+    for shard in mapping.values():
         if not isinstance(shard, str) or Path(shard).name != shard or not shard.endswith(".safetensors"):
             raise ValueError("Expected local .safetensors shard filenames.")
-        check_file(folder / shard)
-    return cfg, len(set(mapping.values()))
+    shards = sorted(set(mapping.values()))
+    check_files(folder, shards)
+    return cfg, len(shards)
 
 
 def prepare(folder, config, audio, question):
@@ -104,11 +115,17 @@ def main():
     mode.add_argument("--generate", action="store_true", help="Load local safetensors and answer --question")
     parser.add_argument("--checkpoint", type=Path, default=BUILTIN, help="Local GemmaOmni directory")
     parser.add_argument("--audio", type=Path, help="Local WAV or FLAC")
-    parser.add_argument("--question", default="Transcribe this audio")
+    parser.add_argument("--question", help="Use with --audio or --demo (default: Transcribe this audio)")
     parser.add_argument("--max-new-tokens", type=int, default=256)
     args = parser.parse_args()
     if args.demo and args.audio:
         parser.error("Choose either --demo or --audio FILE")
+    if args.question is not None and not (args.audio or args.demo):
+        parser.error("--question needs --audio FILE or --demo. Use --check alone for the file inventory.")
+    if args.question is None:
+        args.question = "Transcribe this audio"
+    if args.audio and not args.audio.is_file():
+        parser.error(f"Audio file not found: {args.audio}. Pass an existing WAV or FLAC file.")
     if args.generate and (not args.audio or args.max_new_tokens < 1):
         parser.error("--generate needs --audio FILE and a positive --max-new-tokens")
     try:
