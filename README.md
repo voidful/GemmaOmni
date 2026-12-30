@@ -5,6 +5,8 @@ configuration, tokenizer and model code. **Trained weights are missing from
 this checkout.** You can prepare a question and audio on CPU without a GPU,
 dataset download or model account.
 
+[Audio dependencies](requirements-audio.txt) · [Audio test](test_audio.py) · [Test configuration](test_audio.yaml)
+
 ## Check what you have
 
 Run from this directory. The file inventory uses only Python's standard library.
